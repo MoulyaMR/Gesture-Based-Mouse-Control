@@ -1,0 +1,138 @@
+import cv2
+import mediapipe as mp
+import pyautogui
+import math
+import time
+import speech_recognition as sr
+import pyttsx3
+import os
+
+# VOICE ASSISTANT
+engine = pyttsx3.init()
+
+def speak(text):
+    engine.say(text)
+    engine.runAndWait()
+
+def take_command():
+    r = sr.Recognizer()
+    with sr.Microphone() as source:
+        print("Listening...")
+        r.pause_threshold = 1
+        audio = r.listen(source)
+
+    try:
+        print("Recognizing...")
+        command = r.recognize_google(audio)
+        print("User said:", command)
+        return command.lower()
+    except:
+        return ""
+
+def voice_assistant():
+    command = take_command()
+
+    if "open chrome" in command:
+        speak("Opening Chrome")
+        os.system("start chrome")
+
+    elif "open youtube" in command:
+        speak("Opening YouTube")
+        os.system("start https://www.youtube.com")
+
+    elif "time" in command:
+        current_time = time.strftime("%H:%M:%S")
+        speak(f"The time is {current_time}")
+
+    elif "shutdown" in command:
+        speak("Shutting down system")
+        os.system("shutdown /s /t 1")
+
+    elif "stop" in command:
+        speak("Stopping voice assistant")
+        return False
+
+    return True
+
+
+# VIRTUAL MOUSE 
+mp_hands = mp.solutions.hands
+hands = mp_hands.Hands(max_num_hands=1)
+mp_draw = mp.solutions.drawing_utils
+
+screen_width, screen_height = pyautogui.size()
+
+cap = cv2.VideoCapture(0)
+
+def get_finger_position(hand_landmarks, img_width, img_height):
+    x = int(hand_landmarks.landmark[8].x * img_width)
+    y = int(hand_landmarks.landmark[8].y * img_height)
+    return x, y
+
+def get_distance(p1, p2):
+    return math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+
+# MAIN LOOP 
+voice_mode = False
+speak("System started. Say 'start voice' to activate voice assistant.")
+
+while True:
+    success, img = cap.read()
+    img = cv2.flip(img, 1)   
+    try:
+        with sr.Microphone() as source:
+            ...
+    except Exception as e:
+        print("Microphone error:", e)
+        
+        return False
+           
+            
+    img_height, img_width, _ = img.shape
+
+    rgb_img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    results = hands.process(rgb_img)
+
+    if results.multi_hand_landmarks:
+        for handLms in results.multi_hand_landmarks:
+            mp_draw.draw_landmarks(img, handLms, mp_hands.HAND_CONNECTIONS)
+
+            # Index finger tip
+            x1, y1 = get_finger_position(handLms, img_width, img_height)
+
+            # Map to screen
+            screen_x = screen_width / img_width * x1
+            screen_y = screen_height / img_height * y1
+
+            pyautogui.moveTo(screen_x, screen_y)
+
+            # Thumb tip
+            thumb_x = int(handLms.landmark[4].x * img_width)
+            thumb_y = int(handLms.landmark[4].y * img_height)
+
+            # Click detection
+            distance = get_distance((x1, y1), (thumb_x, thumb_y))
+
+            if distance < 30:
+                pyautogui.click()
+                time.sleep(0.3)
+
+    cv2.imshow("Virtual Mouse", img)
+
+    key = cv2.waitKey(1)
+
+    # Press 'v' to start voice assistant
+    if key == ord('v'):
+        speak("Voice assistant activated")
+        voice_mode = True
+
+    if voice_mode:
+        if not voice_assistant():
+            voice_mode = False
+
+    # Press 'q' to quit
+    if key == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
